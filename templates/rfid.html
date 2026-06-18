@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🔖 Quản lý thẻ RFID — Smart Parking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0f0f1a;
+      --bg-card: rgba(255, 255, 255, 0.04);
+      --bg-card-hover: rgba(255, 255, 255, 0.07);
+      --border: rgba(255, 255, 255, 0.08);
+      --text-primary: #f1f5f9;
+      --text-secondary: rgba(255, 255, 255, 0.55);
+      --accent: #6366f1;
+      --accent-glow: rgba(99, 102, 241, 0.3);
+      --cyan: #06b6d4;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --amber: #f59e0b;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    /* ───── Sidebar ───── */
+    .sidebar {
+      position: fixed; top: 0; left: 0;
+      width: 260px; height: 100vh;
+      background: rgba(15, 15, 26, 0.95);
+      backdrop-filter: blur(20px);
+      border-right: 1px solid var(--border);
+      z-index: 1000;
+      display: flex; flex-direction: column;
+      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .sidebar-brand {
+      padding: 28px 24px;
+      display: flex; align-items: center; gap: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-icon {
+      width: 44px; height: 44px; border-radius: 14px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    .brand-text {
+      font-size: 1.15em; font-weight: 700; letter-spacing: -0.3px;
+    }
+
+    .brand-text small {
+      display: block; font-size: 0.7em; font-weight: 500;
+      color: var(--text-secondary); margin-top: 2px;
+    }
+
+    .nav-menu {
+      padding: 16px 12px; flex: 1;
+      list-style: none; display: flex;
+      flex-direction: column; gap: 4px;
+    }
+
+    .nav-menu li a {
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 16px; color: var(--text-secondary);
+      text-decoration: none; border-radius: 12px;
+      font-weight: 500; font-size: 0.93em;
+      transition: all 0.25s ease;
+    }
+
+    .nav-menu li a:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .nav-menu li a.active {
+      color: white;
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.25), rgba(139, 92, 246, 0.15));
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      box-shadow: 0 2px 12px var(--accent-glow);
+    }
+
+    .nav-menu li a .nav-icon { font-size: 1.2em; width: 24px; text-align: center; }
+
+    .nav-bottom {
+      padding: 16px 12px; border-top: 1px solid var(--border);
+    }
+
+    .nav-bottom a {
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 16px; color: var(--rose);
+      text-decoration: none; border-radius: 12px;
+      font-weight: 500; font-size: 0.93em;
+      transition: all 0.25s ease;
+    }
+
+    .nav-bottom a:hover { background: rgba(244, 63, 94, 0.1); }
+
+    /* ───── Mobile ───── */
+    .mobile-header {
+      display: none; position: fixed; top: 0; left: 0; right: 0;
+      height: 60px; background: rgba(15, 15, 26, 0.95);
+      backdrop-filter: blur(20px); border-bottom: 1px solid var(--border);
+      z-index: 999; align-items: center;
+      justify-content: space-between; padding: 0 20px;
+    }
+
+    .mobile-header .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px; font-size: 16px;
+    }
+
+    .menu-toggle {
+      background: none; border: none;
+      color: var(--text-primary); font-size: 1.5em;
+      cursor: pointer; padding: 8px;
+    }
+
+    .overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0, 0, 0, 0.5); z-index: 999;
+    }
+
+    /* ───── Main ───── */
+    .main {
+      margin-left: 260px; padding: 40px;
+      min-height: 100vh;
+    }
+
+    .page-header { margin-bottom: 36px; }
+
+    .page-header h1 {
+      font-size: 2em; font-weight: 800; letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #f1f5f9, #94a3b8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .page-header p {
+      color: var(--text-secondary); margin-top: 6px; font-size: 0.95em;
+    }
+
+    /* ───── Form Add Card ───── */
+    .form-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px;
+      margin-bottom: 32px;
+      transition: all 0.3s ease;
+    }
+
+    .form-card:hover {
+      background: var(--bg-card-hover);
+    }
+
+    .form-card h3 {
+      font-size: 1.1em;
+      font-weight: 700;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: flex-end;
+    }
+
+    .form-group {
+      flex: 1;
+      min-width: 160px;
+    }
+
+    .form-group label {
+      display: block;
+      color: var(--text-secondary);
+      font-size: 0.82em;
+      font-weight: 600;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .form-group input,
+    .form-group select {
+      width: 100%;
+      padding: 11px 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-family: 'Inter', sans-serif;
+      transition: all 0.3s ease;
+      outline: none;
+    }
+
+    .form-group select option {
+      background: #1e1e2e;
+      color: var(--text-primary);
+    }
+
+    .form-group input:focus,
+    .form-group select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+    }
+
+    .form-group input::placeholder {
+      color: rgba(255, 255, 255, 0.3);
+    }
+
+    .form-actions {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 11px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      color: #fff;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+    }
+
+    .btn:active { transform: translateY(0); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+    }
+
+    .btn-secondary {
+      background: linear-gradient(135deg, #06b6d4, #0891b2);
+      box-shadow: 0 4px 16px rgba(6, 182, 212, 0.3);
+    }
+
+    .btn-secondary:hover {
+      box-shadow: 0 6px 20px rgba(6, 182, 212, 0.5);
+    }
+
+    /* ───── Table ───── */
+    .table-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 14px 16px;
+      text-align: center;
+      font-size: 0.9em;
+    }
+
+    th {
+      background: rgba(99, 102, 241, 0.08);
+      color: var(--text-secondary);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.78em;
+      letter-spacing: 0.8px;
+    }
+
+    td {
+      border-bottom: 1px solid var(--border);
+      color: var(--text-primary);
+    }
+
+    tbody tr {
+      transition: background 0.2s ease;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 0.85em;
+    }
+
+    .badge-active {
+      color: var(--emerald);
+      background: rgba(16, 185, 129, 0.12);
+    }
+
+    .badge-inactive {
+      color: var(--rose);
+      background: rgba(244, 63, 94, 0.12);
+    }
+
+    .action-btn {
+      border: none;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      margin: 2px;
+      transition: all 0.3s ease;
+      color: #fff;
+    }
+
+    .action-btn:hover {
+      transform: translateY(-2px);
+    }
+
+    .edit-btn {
+      background: linear-gradient(135deg, #6366f1, #818cf8);
+    }
+
+    .disable-btn {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+    }
+
+    .enable-btn {
+      background: linear-gradient(135deg, #10b981, #059669);
+    }
+
+    .delete-btn {
+      background: linear-gradient(135deg, #f43f5e, #e11d48);
+    }
+
+    /* ───── Modal ───── */
+    #editModal, #scanModal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(8px);
+      justify-content: center;
+      align-items: center;
+      z-index: 2000;
+      animation: fadeIn 0.3s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .modal-box {
+      background: #1a1a2e;
+      border: 1px solid var(--border);
+      padding: 32px;
+      width: 90%;
+      max-width: 440px;
+      border-radius: 24px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+      animation: slideUp 0.3s ease;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(40px); opacity: 0; }
+      to   { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-box h2, .modal-box h3 {
+      text-align: center;
+      margin-bottom: 24px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .modal-box input,
+    .modal-box select {
+      width: 100%;
+      padding: 12px 14px;
+      margin: 8px 0;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: all 0.3s ease;
+    }
+
+    .modal-box select option {
+      background: #1e1e2e;
+      color: var(--text-primary);
+    }
+
+    .modal-box input:focus,
+    .modal-box select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+    }
+
+    .modal-box input:disabled {
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-secondary);
+    }
+
+    .modal-actions {
+      margin-top: 20px;
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      border: none;
+      border-radius: 12px;
+      padding: 11px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    #scanStatus {
+      font-weight: 700;
+      color: var(--cyan);
+    }
+
+    /* ───── Responsive ───── */
+    @media (max-width: 900px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .overlay.active { display: block; }
+      .mobile-header { display: flex; }
+      .main { margin-left: 0; padding: 80px 16px 32px; }
+      .form-row { flex-direction: column; }
+      .form-actions { flex-direction: column; width: 100%; }
+      .btn { width: 100%; text-align: center; }
+      table { font-size: 0.82em; }
+      th, td { padding: 10px 8px; }
+      .action-btn { padding: 5px 8px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="overlay" id="overlay" onclick="closeSidebar()"></div>
+
+  <div class="mobile-header">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div class="brand-icon">🚗</div>
+      <span style="font-weight:700;">Smart Parking</span>
+    </div>
+    <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+  </div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-icon">🚗</div>
+      <div class="brand-text">Smart Parking<small>Hệ thống quản lý</small></div>
+    </div>
+    <ul class="nav-menu">
+      <li><a href="/"><span class="nav-icon">🏠</span> Trang chủ</a></li>
+      <li><a href="/dashboard"><span class="nav-icon">📊</span> Dashboard</a></li>
+      <li><a href="/rfid" class="active"><span class="nav-icon">🔖</span> Quản lý thẻ</a></li>
+      <li><a href="/sessions"><span class="nav-icon">🚘</span> Lịch sử gửi xe</a></li>
+    </ul>
+    <div class="nav-bottom">
+      <a href="/logout"><span class="nav-icon">🚪</span> Đăng xuất</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header">
+      <h1>🔖 Quản Lý Thẻ RFID</h1>
+      <p>Thêm, sửa, khóa hoặc xóa thẻ RFID trong hệ thống</p>
+    </div>
+
+    <!-- Form thêm thẻ -->
+    <div class="form-card">
+      <h3>➕ Thêm thẻ mới</h3>
+      <form id="addForm">
+        <div class="form-row">
+          <div class="form-group">
+            <label>UID</label>
+            <input name="uid" placeholder="Mã UID thẻ..." required>
+          </div>
+          <div class="form-group">
+            <label>Tên chủ</label>
+            <input name="owner_name" placeholder="Tên chủ thẻ...">
+          </div>
+          <div class="form-group">
+            <label>Biển số</label>
+            <input name="plate" placeholder="29A-12345">
+          </div>
+          <div class="form-group">
+            <label>Loại</label>
+            <select name="user_type">
+              <option value="resident">Cư dân</option>
+              <option value="guest">Khách</option>
+            </select>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">➕ Thêm thẻ</button>
+            <button type="button" id="scanBtn" class="btn btn-secondary">📶 Quét thẻ</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Bảng thẻ -->
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>UID</th>
+            <th>Tên chủ</th>
+            <th>Biển số</th>
+            <th>Loại</th>
+            <th>Trạng thái</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="rfidTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Edit Modal -->
+    <div id="editModal">
+      <div class="modal-box">
+        <h2>✏️ Chỉnh sửa thẻ</h2>
+        <input id="edit_uid" disabled>
+        <input id="edit_owner" placeholder="Tên chủ">
+        <input id="edit_plate" placeholder="Biển số">
+        <select id="edit_type">
+          <option value="resident">Cư dân</option>
+          <option value="guest">Khách</option>
+        </select>
+        <div class="modal-actions">
+          <button class="btn btn-primary" id="saveEdit">💾 Lưu</button>
+          <button class="btn-ghost" id="closeEdit">Đóng</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scan Modal -->
+    <div id="scanModal">
+      <div class="modal-box" style="text-align:center;">
+        <h3>📶 Quét thẻ RFID</h3>
+        <p style="color:var(--text-secondary);margin-bottom:12px;">Đưa thẻ lại gần đầu đọc RFID…</p>
+        <p id="scanStatus">Đang chờ quét...</p>
+        <div class="modal-actions" style="justify-content:center;margin-top:24px;">
+          <button class="btn-ghost" id="cancelScan">Hủy</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('overlay').classList.toggle('active');
+    }
+    function closeSidebar() {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('overlay').classList.remove('active');
+    }
+
+    // ====== LOAD DANH SÁCH THẺ ======
+    async function loadRFID() {
+      const res = await fetch("/api/rfid/list");
+      const data = await res.json();
+
+      const tbody = document.getElementById("rfidTable");
+      tbody.innerHTML = data
+        .map(r => `
+        <tr>
+          <td>${r.uid}</td>
+          <td>${r.owner_name || "-"}</td>
+          <td>${r.plate || "-"}</td>
+          <td>${r.user_type === 'resident' ? 'Cư dân' : 'Khách'}</td>
+          <td>
+            <span class="${r.status === 'active' ? 'badge badge-active' : 'badge badge-inactive'}">
+              ${r.status === 'active' ? 'Hoạt động' : 'Đã khóa'}
+            </span>
+          </td>
+          <td>
+            <button class="action-btn edit-btn" onclick="openEdit('${r.uid}','${r.owner_name}','${r.plate}','${r.user_type}')">✏️ Sửa</button>
+            ${r.status === 'active'
+            ? `<button class="action-btn disable-btn" onclick="disableRFID('${r.uid}')">🔒 Khóa</button>`
+            : `<button class="action-btn enable-btn" onclick="enableRFID('${r.uid}')">🔓 Mở</button>`}
+            <button class="action-btn delete-btn" onclick="deleteRFID('${r.uid}')">🗑 Xóa</button>
+          </td>
+        </tr>
+      `)
+        .join("");
+    }
+
+    // ====== XÓA THẺ ======
+    async function deleteRFID(uid) {
+      if (!confirm("Xóa vĩnh viễn thẻ " + uid + " ?")) return;
+      const res = await fetch("/api/rfid/delete/" + uid, { method: "DELETE" });
+      alert((await res.json()).message);
+      loadRFID();
+    }
+
+    // ====== KHÓA THẺ ======
+    async function disableRFID(uid) {
+      if (!confirm("Khóa thẻ " + uid + " ?")) return;
+      const res = await fetch("/api/rfid/disable/" + uid, { method: "POST" });
+      alert((await res.json()).message);
+      loadRFID();
+    }
+
+    // ====== MỞ KHÓA THẺ ======
+    async function enableRFID(uid) {
+      if (!confirm("Mở khóa thẻ " + uid + " ?")) return;
+      const res = await fetch("/api/rfid/enable/" + uid, { method: "POST" });
+      alert((await res.json()).message);
+      loadRFID();
+    }
+
+    // ====== POPUP SỬA THẺ ======
+    function openEdit(uid, name, plate, type) {
+      document.getElementById("edit_uid").value = uid;
+      document.getElementById("edit_owner").value = name !== "null" ? name : "";
+      document.getElementById("edit_plate").value = plate !== "null" ? plate : "";
+      document.getElementById("edit_type").value = type;
+      document.getElementById("editModal").style.display = "flex";
+    }
+
+    document.getElementById("closeEdit").onclick = () =>
+      document.getElementById("editModal").style.display = "none";
+
+    document.getElementById("saveEdit").onclick = async () => {
+      const body = new FormData();
+      body.append("owner_name", document.getElementById("edit_owner").value);
+      body.append("plate", document.getElementById("edit_plate").value);
+      body.append("user_type", document.getElementById("edit_type").value);
+
+      const uid = document.getElementById("edit_uid").value;
+      const res = await fetch("/api/rfid/update/" + uid, { method: "POST", body });
+
+      alert((await res.json()).message);
+      document.getElementById("editModal").style.display = "none";
+      loadRFID();
+    };
+
+    // ====== THÊM THẺ ======
+    document.getElementById("addForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const res = await fetch("/api/rfid/add", { method: "POST", body: formData });
+      alert((await res.json()).message);
+      e.target.reset();
+      loadRFID();
+    };
+
+    loadRFID();
+
+    // ====== RFID SCAN LOGIC ======
+    let scanTimer = null;
+
+    const scanBtn = document.getElementById("scanBtn");
+    const scanModal = document.getElementById("scanModal");
+    const scanStatus = document.getElementById("scanStatus");
+    const cancelScan = document.getElementById("cancelScan");
+
+    scanBtn.onclick = async () => {
+      scanBtn.disabled = true;
+      scanStatus.innerText = "Đang chờ quét...";
+      scanStatus.style.color = "#06b6d4";
+      scanModal.style.display = "flex";
+
+      try {
+        const res = await fetch("/api/rfid/scan/start", { method: "POST" });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.message || "Không thể bắt đầu quét");
+      } catch (err) {
+        alert(err.message);
+        closeScan();
+        return;
+      }
+
+      scanTimer = setInterval(pollScanResult, 500);
+    };
+
+    async function pollScanResult() {
+      try {
+        const res = await fetch("/api/rfid/scan/poll");
+        const data = await res.json();
+
+        if (data.status === "waiting" || data.status === "idle") return;
+
+        clearInterval(scanTimer);
+
+        if (data.status === "success") {
+          scanStatus.innerText = "✔ Thêm thẻ thành công";
+          scanStatus.style.color = "#10b981";
+          setTimeout(() => {
+            alert(data.message || "Thêm thẻ thành công");
+            closeScan();
+            loadRFID();
+          }, 500);
+        }
+
+        else if (data.status === "duplicate") {
+          scanStatus.innerText = "⚠ Thẻ đã tồn tại";
+          scanStatus.style.color = "#f59e0b";
+          setTimeout(() => {
+            alert("Thẻ đã có trong danh sách");
+            closeScan();
+          }, 500);
+        }
+
+        else if (data.status === "timeout") {
+          scanStatus.innerText = "⏱ Hết thời gian quét";
+          scanStatus.style.color = "#f43f5e";
+          setTimeout(() => {
+            alert("Hết thời gian quét thẻ");
+            closeScan();
+          }, 500);
+        }
+
+        else if (data.status === "error") {
+          throw new Error(data.message || "Lỗi khi quét thẻ");
+        }
+
+      } catch (err) {
+        clearInterval(scanTimer);
+        alert(err.message);
+        closeScan();
+      }
+    }
+
+    cancelScan.onclick = async () => {
+      try {
+        await fetch("/api/rfid/scan/cancel", { method: "POST" });
+      } catch (e) {}
+      clearInterval(scanTimer);
+      scanTimer = null;
+      closeScan();
+    };
+
+    function closeScan() {
+      if (scanTimer) {
+        clearInterval(scanTimer);
+        scanTimer = null;
+      }
+      scanModal.style.display = "none";
+      scanBtn.disabled = false;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+// ===== I2C SCANNER - Tìm địa chỉ LCD =====
+// Tạm thời đổi tên main.cpp thành main.cpp.bak
+// và đổi file này thành main.cpp để chạy scan
+// Sau khi tìm được địa chỉ thì đổi lại
+
+#include <Wire.h>
+
+void setup() {
+  Serial.begin(115200);
+  delay(2000);
+  
+  // Khởi tạo I2C với chân SDA=21, SCL=22
+  Wire.begin(21, 22);
+  
+  Serial.println("\n=========================================");
+  Serial.println("   I2C SCANNER - Tim dia chi LCD");
+  Serial.println("=========================================");
+  Serial.println("Dang quet...\n");
+}
+
+void loop() {
+  byte error, address;
+  int nDevices = 0;
+  
+  for (address = 1; address < 127; address++) {
+    Wire.beginTransmission(address);
+    error = Wire.endTransmission();
+    
+    if (error == 0) {
+      Serial.print(">> Tim thay thiet bi tai dia chi: 0x");
+      if (address < 16) Serial.print("0");
+      Serial.print(address, HEX);
+      Serial.println(" !");
+      nDevices++;
+    }
+  }
+  
+  if (nDevices == 0) {
+    Serial.println(">> KHONG TIM THAY THIET BI I2C NAO!");
+    Serial.println("   Kiem tra lai day noi:");
+    Serial.println("   - SDA -> GPIO 21");
+    Serial.println("   - SCL -> GPIO 22");
+    Serial.println("   - VCC -> 5V (VIN)");
+    Serial.println("   - GND -> GND");
+  } else {
+    Serial.print("\n>> Tong cong: ");
+    Serial.print(nDevices);
+    Serial.println(" thiet bi.");
+  }
+  
+  Serial.println("\n--- Quet lai sau 5 giay ---\n");
+  delay(5000);
+}

@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🚘 Lịch sử gửi xe — Smart Parking</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0f0f1a;
+      --bg-card: rgba(255, 255, 255, 0.04);
+      --bg-card-hover: rgba(255, 255, 255, 0.07);
+      --border: rgba(255, 255, 255, 0.08);
+      --text-primary: #f1f5f9;
+      --text-secondary: rgba(255, 255, 255, 0.55);
+      --accent: #6366f1;
+      --accent-glow: rgba(99, 102, 241, 0.3);
+      --cyan: #06b6d4;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --amber: #f59e0b;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    /* ───── Sidebar ───── */
+    .sidebar {
+      position: fixed; top: 0; left: 0;
+      width: 260px; height: 100vh;
+      background: rgba(15, 15, 26, 0.95);
+      backdrop-filter: blur(20px);
+      border-right: 1px solid var(--border);
+      z-index: 1000;
+      display: flex; flex-direction: column;
+      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .sidebar-brand {
+      padding: 28px 24px;
+      display: flex; align-items: center; gap: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-icon {
+      width: 44px; height: 44px; border-radius: 14px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    .brand-text {
+      font-size: 1.15em; font-weight: 700; letter-spacing: -0.3px;
+    }
+
+    .brand-text small {
+      display: block; font-size: 0.7em; font-weight: 500;
+      color: var(--text-secondary); margin-top: 2px;
+    }
+
+    .nav-menu {
+      padding: 16px 12px; flex: 1;
+      list-style: none; display: flex;
+      flex-direction: column; gap: 4px;
+    }
+
+    .nav-menu li a {
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 16px; color: var(--text-secondary);
+      text-decoration: none; border-radius: 12px;
+      font-weight: 500; font-size: 0.93em;
+      transition: all 0.25s ease;
+    }
+
+    .nav-menu li a:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .nav-menu li a.active {
+      color: white;
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.25), rgba(139, 92, 246, 0.15));
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      box-shadow: 0 2px 12px var(--accent-glow);
+    }
+
+    .nav-menu li a .nav-icon { font-size: 1.2em; width: 24px; text-align: center; }
+
+    .nav-bottom {
+      padding: 16px 12px; border-top: 1px solid var(--border);
+    }
+
+    .nav-bottom a {
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 16px; color: var(--rose);
+      text-decoration: none; border-radius: 12px;
+      font-weight: 500; font-size: 0.93em;
+      transition: all 0.25s ease;
+    }
+
+    .nav-bottom a:hover { background: rgba(244, 63, 94, 0.1); }
+
+    /* ───── Mobile ───── */
+    .mobile-header {
+      display: none; position: fixed; top: 0; left: 0; right: 0;
+      height: 60px; background: rgba(15, 15, 26, 0.95);
+      backdrop-filter: blur(20px); border-bottom: 1px solid var(--border);
+      z-index: 999; align-items: center;
+      justify-content: space-between; padding: 0 20px;
+    }
+
+    .mobile-header .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px; font-size: 16px;
+    }
+
+    .menu-toggle {
+      background: none; border: none;
+      color: var(--text-primary); font-size: 1.5em;
+      cursor: pointer; padding: 8px;
+    }
+
+    .overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0, 0, 0, 0.5); z-index: 999;
+    }
+
+    /* ───── Main ───── */
+    .main {
+      margin-left: 260px; padding: 40px;
+      min-height: 100vh;
+    }
+
+    .page-header { margin-bottom: 36px; }
+
+    .page-header h1 {
+      font-size: 2em; font-weight: 800; letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #f1f5f9, #94a3b8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .page-header p {
+      color: var(--text-secondary); margin-top: 6px; font-size: 0.95em;
+    }
+
+    /* ───── Filter Form ───── */
+    .filter-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px;
+      margin-bottom: 28px;
+    }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: flex-end;
+    }
+
+    .filter-group {
+      flex: 1;
+      min-width: 140px;
+    }
+
+    .filter-group label {
+      display: block;
+      color: var(--text-secondary);
+      font-size: 0.78em;
+      font-weight: 600;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .filter-group input,
+    .filter-group select {
+      width: 100%;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text-primary);
+      font-size: 13px;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: all 0.3s ease;
+    }
+
+    .filter-group select option {
+      background: #1e1e2e;
+      color: var(--text-primary);
+    }
+
+    .filter-group input:focus,
+    .filter-group select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+    }
+
+    .filter-group input::placeholder {
+      color: rgba(255, 255, 255, 0.3);
+    }
+
+    /* Ensure date inputs use white text */
+    .filter-group input[type="date"] {
+      color-scheme: dark;
+    }
+
+    .btn-search {
+      border: none;
+      border-radius: 12px;
+      padding: 10px 22px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      color: #fff;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      box-shadow: 0 4px 16px var(--accent-glow);
+      white-space: nowrap;
+    }
+
+    .btn-search:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+    }
+
+    /* ───── Table ───── */
+    .table-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 13px 12px;
+      text-align: center;
+      font-size: 0.88em;
+    }
+
+    th {
+      background: rgba(99, 102, 241, 0.08);
+      color: var(--text-secondary);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.76em;
+      letter-spacing: 0.8px;
+    }
+
+    td {
+      border-bottom: 1px solid var(--border);
+      color: var(--text-primary);
+    }
+
+    tbody tr {
+      transition: background 0.2s ease;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Status badges */
+    .badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 0.82em;
+      white-space: nowrap;
+    }
+
+    .badge-in {
+      color: var(--cyan);
+      background: rgba(6, 182, 212, 0.12);
+    }
+
+    .badge-out {
+      color: var(--amber);
+      background: rgba(245, 158, 11, 0.12);
+    }
+
+    .badge-cash {
+      color: var(--emerald);
+      background: rgba(16, 185, 129, 0.12);
+    }
+
+    .badge-qr {
+      color: var(--accent);
+      background: rgba(99, 102, 241, 0.12);
+    }
+
+    /* Action buttons */
+    .action-btn {
+      border: none;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      margin: 2px;
+      transition: all 0.3s ease;
+      color: #fff;
+    }
+
+    .action-btn:hover {
+      transform: translateY(-2px);
+    }
+
+    .btn-qr {
+      background: linear-gradient(135deg, #6366f1, #818cf8);
+    }
+
+    .btn-cash {
+      background: linear-gradient(135deg, #10b981, #059669);
+    }
+
+    /* ───── QR Modal ───── */
+    #qrModal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(8px);
+      justify-content: center;
+      align-items: center;
+      z-index: 2000;
+      animation: fadeIn 0.3s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .modal-box {
+      background: #1a1a2e;
+      border: 1px solid var(--border);
+      padding: 36px;
+      max-width: 420px;
+      width: 90%;
+      border-radius: 24px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+      text-align: center;
+      animation: slideUp 0.3s ease;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(40px); opacity: 0; }
+      to   { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-box h3 {
+      color: var(--text-primary);
+      margin-bottom: 20px;
+      font-size: 1.3em;
+      font-weight: 700;
+    }
+
+    #qrImage {
+      width: 260px;
+      margin: 16px auto;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+    }
+
+    #qrText {
+      font-weight: 700;
+      font-size: 1.2em;
+      color: var(--emerald);
+      margin: 16px 0;
+    }
+
+    .modal-actions {
+      margin-top: 20px;
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .modal-btn {
+      border: none;
+      border-radius: 12px;
+      padding: 11px 20px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      color: #fff;
+    }
+
+    .modal-btn:hover {
+      transform: translateY(-2px);
+    }
+
+    .modal-btn-primary {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    .modal-btn-ghost {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+    }
+
+    .modal-btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    /* ───── Responsive ───── */
+    @media (max-width: 900px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .overlay.active { display: block; }
+      .mobile-header { display: flex; }
+      .main { margin-left: 0; padding: 80px 16px 32px; }
+      .filter-row { flex-direction: column; }
+      table { font-size: 0.78em; }
+      th, td { padding: 10px 6px; }
+      .action-btn { padding: 5px 8px; font-size: 11px; }
+      .modal-box { padding: 24px; margin: 0 16px; }
+      #qrImage { width: 200px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="overlay" id="overlay" onclick="closeSidebar()"></div>
+
+  <div class="mobile-header">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div class="brand-icon">🚗</div>
+      <span style="font-weight:700;">Smart Parking</span>
+    </div>
+    <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+  </div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-icon">🚗</div>
+      <div class="brand-text">Smart Parking<small>Hệ thống quản lý</small></div>
+    </div>
+    <ul class="nav-menu">
+      <li><a href="/"><span class="nav-icon">🏠</span> Trang chủ</a></li>
+      <li><a href="/dashboard"><span class="nav-icon">📊</span> Dashboard</a></li>
+      <li><a href="/rfid"><span class="nav-icon">🔖</span> Quản lý thẻ</a></li>
+      <li><a href="/sessions" class="active"><span class="nav-icon">🚘</span> Lịch sử gửi xe</a></li>
+    </ul>
+    <div class="nav-bottom">
+      <a href="/logout"><span class="nav-icon">🚪</span> Đăng xuất</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header">
+      <h1>🚘 Lịch Sử Gửi Xe</h1>
+      <p>Tìm kiếm, xem lịch sử và thanh toán phiên gửi xe</p>
+    </div>
+
+    <!-- Bộ lọc -->
+    <div class="filter-card">
+      <form method="get" action="/sessions">
+        <div class="filter-row">
+          <div class="filter-group">
+            <label>UID</label>
+            <input type="text" name="uid" placeholder="UID..." value="{{ filters.uid }}">
+          </div>
+          <div class="filter-group">
+            <label>Biển số</label>
+            <input type="text" name="plate" placeholder="Biển số..." value="{{ filters.plate }}">
+          </div>
+          <div class="filter-group">
+            <label>Loại</label>
+            <select name="type">
+              <option value="">-- Tất cả --</option>
+              <option value="resident" {% if filters.type=='resident' %}selected{% endif %}>Cư dân</option>
+              <option value="guest" {% if filters.type=='guest' %}selected{% endif %}>Khách</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Từ ngày</label>
+            <input type="date" name="from" value="{{ filters.from }}">
+          </div>
+          <div class="filter-group">
+            <label>Đến ngày</label>
+            <input type="date" name="to" value="{{ filters.to }}">
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" class="btn-search">🔍 Tìm kiếm</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Bảng sessions -->
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>UID</th>
+            <th>Tên</th>
+            <th>Biển số</th>
+            <th>Bắt đầu</th>
+            <th>Kết thúc</th>
+            <th>Phút</th>
+            <th>Phí (₫)</th>
+            <th>Trạng thái</th>
+            <th>Thanh toán</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in sessions %}
+          <tr>
+            <td>{{ row[0] }}</td>
+            <td>{{ row[1] }}</td>
+            <td>{{ row[2] }}</td>
+            <td>{{ row[3] }}</td>
+            <td>{{ row[4] or '' }}</td>
+            <td>{{ row[5] or '' }}</td>
+            <td>{{ "%.0f"|format(row[6] or 0) }}</td>
+            <td>{{ "%.0f"|format(row[7] or 0) }}</td>
+
+            <td>
+              {% if row[8] == 'IN' %}
+                <span class="badge badge-in">Đang gửi</span>
+              {% elif row[8] == 'OUT' %}
+                <span class="badge badge-out">Chưa thanh toán</span>
+              {% elif row[8] == 'PAID_CASH' %}
+                <span class="badge badge-cash">💵 Tiền mặt</span>
+              {% elif row[8] == 'PAID_QR' %}
+                <span class="badge badge-qr">💳 Chuyển khoản</span>
+              {% else %}
+                {{ row[8] }}
+              {% endif %}
+            </td>
+
+            <td>
+              {% if row[8] == 'OUT' %}
+                <button class="action-btn btn-qr" onclick="showQR({{ row[7]|int }}, '{{ row[3] }}')">💳 QR</button>
+                <button class="action-btn btn-cash" onclick="confirmCash('{{ row[3] }}')">💵 Xác nhận</button>
+              {% else %}
+                <span style="color:var(--text-secondary);">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- QR Modal -->
+    <div id="qrModal">
+      <div class="modal-box">
+        <h3>🔗 Mã QR Thanh Toán</h3>
+        <img id="qrImage" src="" alt="QR code">
+        <p id="qrText"></p>
+        <div class="modal-actions">
+          <button class="modal-btn modal-btn-primary" id="confirmQRBtn" onclick="confirmQRPayment()">✅ Xác nhận chuyển khoản</button>
+          <button class="modal-btn modal-btn-ghost" id="closeBtn" onclick="closeQR()">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('overlay').classList.toggle('active');
+    }
+    function closeSidebar() {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('overlay').classList.remove('active');
+    }
+
+    let currentPlate = null;
+
+    function showQR(amount, plate) {
+      currentPlate = plate;
+      const bank = "BIDV";
+      const account = "0392109048";
+      const des = `Thanh toan tien gui xe ${plate}`;
+      const url = `https://qr.sepay.vn/img?bank=${bank}&acc=${account}&template=compact&amount=${amount}&des=${encodeURIComponent(des)}`;
+      document.getElementById("qrImage").src = url;
+      document.getElementById("qrText").innerText = `Số tiền: ${amount.toLocaleString('vi-VN')}₫`;
+      document.getElementById("qrModal").style.display = "flex";
+    }
+
+    function closeQR() {
+      document.getElementById("qrModal").style.display = "none";
+    }
+
+    function confirmQRPayment() {
+      if (!currentPlate) return;
+      if (confirm(`Xác nhận đã chuyển khoản cho xe ${currentPlate}?`)) {
+        fetch(`/api/pay/qr/${currentPlate}`, { method: 'POST' })
+          .then(res => res.json())
+          .then(data => {
+            alert(data.message);
+            closeQR();
+            location.reload();
+          })
+          .catch(err => alert("Lỗi: " + err));
+      }
+    }
+
+    function confirmCash(plate) {
+      if (confirm(`Xác nhận đã thu tiền mặt của xe ${plate}?`)) {
+        fetch(`/api/pay/cash/${plate}`, { method: 'POST' })
+          .then(async res => {
+            const text = await res.text();
+            try {
+              const data = JSON.parse(text);
+              alert(data.message);
+              location.reload();
+            } catch (e) {
+              alert("❌ Lỗi máy chủ: " + text);
+            }
+          })
+          .catch(err => alert("⚠️ Không thể kết nối tới server: " + err));
+      }
+    }
+
+    window.onclick = (e) => {
+      if (e.target === document.getElementById("qrModal")) closeQR();
+    };
+  </script>
+</body>
+</html>

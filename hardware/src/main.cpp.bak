@@ -1,0 +1,434 @@
+#include <ESP32Servo.h>
+#include <SPI.h>
+#include <MFRC522.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+// ==================== LCD I2C 16x2 ====================
+// SDA → GPIO 21, SCL → GPIO 22, VCC → 5V (VIN), GND → GND
+// Địa chỉ I2C mặc định: 0x27 (nếu không hiển thị thử 0x3F)
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// ==================== RFID RC522 ====================
+// SDA → GPIO 4, SCK → 18, MOSI → 23, MISO → 19, RST → GPIO 2, 3.3V, GND
+// (RST đã chuyển từ GPIO 22 sang GPIO 2 để nhường cho I2C SCL)
+const int SS_PIN = 4;
+const int RST_PIN = 2;
+MFRC522 rfid(SS_PIN, RST_PIN);
+
+// UID thẻ được phép
+byte allowedUID[][4] = {
+    {0x4A, 0x26, 0xFE, 0x06}, // Thẻ 1
+};
+const int NUM_ALLOWED = sizeof(allowedUID) / sizeof(allowedUID[0]);
+
+// ==================== SERVO ====================
+Servo myServo;
+const int servoPin = 13;
+
+// ==================== LED RGB (Common Anode) ====================
+// Common Anode: LOW = sáng, HIGH = tắt
+// Chân đã được đảo lại vì LED của bạn hiển thị Xanh Dương khi gọi màu Đỏ
+const int redPin = 26;    // Chân màu Đỏ (trước là 25)
+const int bluePin = 25;   // Chân màu Xanh Dương (trước là 26)
+const int greenPin = 27;  // Chân màu Xanh Lá
+
+// ==================== BUZZER ====================
+const int buzzerPin = 14;
+
+// ==================== BÃI ĐỖ XE ====================
+const int TOTAL_SLOTS = 10;       // Tổng số chỗ đỗ
+int availableSlots = TOTAL_SLOTS; // Số chỗ trống hiện tại
+
+// ==================== CUSTOM CHARS LCD ====================
+// Ký tự ổ khóa (lock) cho LCD
+byte lockChar[8] = {
+  0b01110,
+  0b10001,
+  0b10001,
+  0b11111,
+  0b11011,
+  0b11011,
+  0b11111,
+  0b00000
+};
+
+// Ký tự xe (car) cho LCD
+byte carChar[8] = {
+  0b00000,
+  0b00000,
+  0b01110,
+  0b11111,
+  0b11111,
+  0b01010,
+  0b00000,
+  0b00000
+};
+
+// Ký tự check (✓) cho LCD
+byte checkChar[8] = {
+  0b00000,
+  0b00001,
+  0b00011,
+  0b10110,
+  0b11100,
+  0b01000,
+  0b00000,
+  0b00000
+};
+
+// Ký tự X cho LCD
+byte crossChar[8] = {
+  0b00000,
+  0b10001,
+  0b01010,
+  0b00100,
+  0b01010,
+  0b10001,
+  0b00000,
+  0b00000
+};
+
+// ==================== HÀM ĐIỀU KHIỂN ====================
+
+// TẮT TẤT CẢ LED
+void ledOff() {
+  digitalWrite(redPin, HIGH);  
+  digitalWrite(greenPin, HIGH); 
+  digitalWrite(bluePin, HIGH);  
+}
+
+// BẬT ĐÈN XANH DƯƠNG (thay cho Xanh lá vì bóng xanh lá của bạn bị hỏng)
+void ledBlue() {
+  digitalWrite(redPin, HIGH);  
+  digitalWrite(greenPin, HIGH); 
+  digitalWrite(bluePin, LOW);  // Sáng xanh dương
+}
+
+// BẬT ĐÈN ĐỎ
+void ledRed() {
+  digitalWrite(redPin, LOW);   // Sáng đỏ
+  digitalWrite(greenPin, HIGH); 
+  digitalWrite(bluePin, HIGH);  
+}
+
+// Còi kêu 1 tiếng bíp (durationMs mili giây)
+void beep(int durationMs) {
+  unsigned long start = millis();
+  while (millis() - start < (unsigned long)durationMs) {
+    digitalWrite(buzzerPin, HIGH);
+    delayMicroseconds(185); // ~2700Hz
+    digitalWrite(buzzerPin, LOW);
+    delayMicroseconds(185);
+  }
+  digitalWrite(buzzerPin, LOW); // Đảm bảo tắt còi
+}
+
+// Kiểm tra UID có trong danh sách không
+bool isAllowedCard(byte *uid, byte size) {
+  for (int i = 0; i < NUM_ALLOWED; i++) {
+    bool match = true;
+    for (byte j = 0; j < 4 && j < size; j++) {
+      if (uid[j] != allowedUID[i][j]) {
+        match = false;
+        break;
+      }
+    }
+    if (match)
+      return true;
+  }
+  return false;
+}
+
+// In UID ra Serial
+void printUID(byte *uid, byte size) {
+  for (byte i = 0; i < size; i++) {
+    if (uid[i] < 0x10)
+      Serial.print("0");
+    Serial.print(uid[i], HEX);
+    if (i < size - 1)
+      Serial.print(":");
+  }
+}
+
+// Trả về chuỗi UID dạng hex
+String getUIDString(byte *uid, byte size) {
+  String uidStr = "";
+  for (byte i = 0; i < size; i++) {
+    if (uid[i] < 0x10)
+      uidStr += "0";
+    uidStr += String(uid[i], HEX);
+    if (i < size - 1)
+      uidStr += ":";
+  }
+  uidStr.toUpperCase();
+  return uidStr;
+}
+
+// ==================== LCD FUNCTIONS ====================
+
+// Hiển thị màn hình chờ (idle)
+void lcdShowIdle() {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.write(0); // Ký tự lock
+  lcd.print(" SMART PARKING");
+  lcd.setCursor(0, 1);
+  lcd.write(1); // Ký tự car
+  lcd.print(" Trong:");
+  lcd.print(availableSlots);
+  lcd.print("/");
+  lcd.print(TOTAL_SLOTS);
+  lcd.print(" cho");
+}
+
+// Hiển thị đang quét thẻ
+void lcdShowScanning(String uid) {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Quet the...");
+  lcd.setCursor(0, 1);
+  lcd.print("ID:");
+  lcd.print(uid);
+}
+
+// Hiển thị thẻ hợp lệ
+void lcdShowGranted() {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.write(2); // Ký tự check
+  lcd.print(" THE HOP LE!");
+  lcd.setCursor(0, 1);
+  lcd.print("Barie dang mo..");
+}
+
+// Hiển thị barie đóng sau khi mở
+void lcdShowClosing() {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.write(2); // Ký tự check
+  lcd.print(" Xin moi vao!");
+  lcd.setCursor(0, 1);
+  lcd.print("Barie dong lai");
+}
+
+// Hiển thị thẻ không hợp lệ
+void lcdShowDenied() {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.write(3); // Ký tự X
+  lcd.print(" TU CHOI!");
+  lcd.setCursor(0, 1);
+  lcd.print("The khong hop le");
+}
+
+// Hiển thị bãi đầy
+void lcdShowFull() {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("! BAI DO DAY !");
+  lcd.setCursor(1, 1);
+  lcd.print("Khong con cho");
+}
+
+// ===== THẺ ĐÚNG: LED xanh dương + còi 1 lần + servo mở/đóng =====
+void accessGranted() {
+  Serial.println(">> ✓ THẺ HỢP LỆ!");
+
+  // Kiểm tra bãi còn chỗ không
+  if (availableSlots <= 0) {
+    lcdShowFull();
+    ledRed();
+    beep(500);
+    delay(2000);
+    ledOff();
+    lcdShowIdle();
+    return;
+  }
+
+  // Giảm số chỗ trống
+  availableSlots--;
+
+  // Hiển thị LCD
+  lcdShowGranted();
+
+  // Bật LED xanh dương
+  ledBlue();
+
+  // Còi kêu 1 lần ngắn
+  beep(150);
+
+  // Servo quay LÊN (mở barie)
+  Serial.println(">> BARIE MỞ");
+  myServo.write(90);
+  delay(3000); // Giữ mở 3 giây
+
+  // Hiển thị đang đóng
+  lcdShowClosing();
+
+  // Servo quay XUỐNG (đóng barie)
+  Serial.println(">> BARIE ĐÓNG");
+  myServo.write(0);
+  delay(500);
+
+  // Tắt LED
+  ledOff();
+
+  // Quay về màn hình idle
+  lcdShowIdle();
+}
+
+// ===== THẺ SAI: LED đỏ + còi 3 lần + servo KHÔNG quay =====
+void accessDenied() {
+  Serial.println(">> ✗ THẺ KHÔNG HỢP LỆ!");
+
+  // Hiển thị LCD
+  lcdShowDenied();
+
+  // Bật LED đỏ
+  ledRed();
+
+  // Còi kêu 3 lần liên tục
+  beep(200);
+  delay(150);
+  beep(200);
+  delay(150);
+  beep(200);
+
+  // TẮT CÒI hoàn toàn
+  digitalWrite(buzzerPin, LOW);
+
+  delay(1000); // Giữ đèn đỏ thêm 1 giây
+
+  // Tắt LED
+  ledOff();
+
+  // Quay về màn hình idle
+  lcdShowIdle();
+}
+
+// ==================== SETUP ====================
+void setup() {
+  Serial.begin(115200);
+  Serial.println();
+  Serial.println("=========================================");
+  Serial.println("   SMART PARKING - RFID + SERVO + LCD");
+  Serial.println("=========================================");
+
+  // LCD I2C - Khởi tạo bus I2C trước (BẮT BUỘC trên ESP32)
+  Wire.begin(21, 22);  // SDA = GPIO 21, SCL(SCK) = GPIO 22
+  
+  // === I2C Scanner: Tìm địa chỉ LCD ===
+  Serial.println(">> Dang quet thiet bi I2C...");
+  byte lcdAddress = 0;
+  for (byte addr = 1; addr < 127; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      Serial.print(">> Tim thay I2C tai dia chi: 0x");
+      if (addr < 16) Serial.print("0");
+      Serial.println(addr, HEX);
+      if (lcdAddress == 0) lcdAddress = addr; // Lấy địa chỉ đầu tiên tìm được
+    }
+  }
+  
+  if (lcdAddress == 0) {
+    Serial.println(">> LOI: KHONG TIM THAY LCD!");
+    Serial.println(">> Kiem tra day noi: SDA->GPIO21, SCK->GPIO22, VCC->5V, GND->GND");
+  } else {
+    Serial.print(">> Su dung LCD tai dia chi: 0x");
+    Serial.println(lcdAddress, HEX);
+  }
+  
+  // Khởi tạo LCD với địa chỉ tìm được (hoặc mặc định 0x27)
+  LiquidCrystal_I2C lcdTemp(lcdAddress > 0 ? lcdAddress : 0x27, 16, 2);
+  lcd = lcdTemp;
+  
+  lcd.init();
+  lcd.backlight();
+  lcd.createChar(0, lockChar);   // Ổ khóa
+  lcd.createChar(1, carChar);    // Xe
+  lcd.createChar(2, checkChar);  // Check ✓
+  lcd.createChar(3, crossChar);  // X
+  
+  // Hiển thị logo khởi động
+  lcd.clear();
+  lcd.setCursor(1, 0);
+  lcd.print("SMART PARKING");
+  lcd.setCursor(2, 1);
+  lcd.print("Khoi dong...");
+  delay(2000);
+
+  // Buzzer
+  pinMode(buzzerPin, OUTPUT);
+  digitalWrite(buzzerPin, LOW); // TẮT còi
+
+  // LED RGB - thiết lập chân làm OUTPUT
+  pinMode(redPin, OUTPUT);
+  pinMode(greenPin, OUTPUT);
+  pinMode(bluePin, OUTPUT);
+  ledOff(); // TẮT LED ban đầu
+
+  // Servo
+  ESP32PWM::allocateTimer(0);
+  myServo.setPeriodHertz(50);
+  myServo.attach(servoPin, 500, 2400);
+  myServo.write(0); // Đóng barie
+
+  // RFID
+  SPI.begin();
+  rfid.PCD_Init();
+  rfid.PCD_DumpVersionToSerial();
+  Serial.println(">> Hệ thống sẵn sàng. Hãy quét thẻ...");
+  Serial.println("-----------------------------------------");
+
+  // Hiển thị màn hình chờ
+  lcdShowIdle();
+}
+
+// ==================== LOOP ====================
+void loop() {
+  // Chờ có thẻ mới
+  if (!rfid.PICC_IsNewCardPresent()) {
+    delay(50);
+    return;
+  }
+  if (!rfid.PICC_ReadCardSerial()) {
+    delay(50);
+    return;
+  }
+
+  // Đọc được thẻ - in UID
+  Serial.print(">> UID: ");
+  printUID(rfid.uid.uidByte, rfid.uid.size);
+  Serial.println();
+
+  // Hiển thị UID trên LCD
+  String uid = getUIDString(rfid.uid.uidByte, rfid.uid.size);
+  lcdShowScanning(uid);
+  delay(500); // Để người dùng thấy UID
+
+  // Kiểm tra thẻ
+  if (isAllowedCard(rfid.uid.uidByte, rfid.uid.size)) {
+    accessGranted(); // Thẻ đúng
+  } else {
+    accessDenied(); // Thẻ sai
+  }
+
+  // Kết thúc giao tiếp với thẻ
+  rfid.PICC_HaltA();
+  rfid.PCD_StopCrypto1();
+
+  // Chờ cho đến khi bỏ thẻ ra mới quét tiếp
+  Serial.println(">> Chờ bỏ thẻ ra...");
+  while (rfid.PICC_IsNewCardPresent() || rfid.PICC_ReadCardSerial()) {
+    rfid.PICC_HaltA();
+    rfid.PCD_StopCrypto1();
+    delay(200);
+  }
+  
+  // LUÔN LUÔN TẮT CÒI trước khi sẵn sàng quét thẻ mới
+  digitalWrite(buzzerPin, LOW);
+  
+  Serial.println(">> Sẵn sàng quét thẻ mới.");
+  delay(500);
+}
